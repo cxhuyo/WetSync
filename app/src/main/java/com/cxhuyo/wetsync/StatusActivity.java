@@ -1,4 +1,4 @@
-package io.github.cxhuyo.wetsync;
+package com.cxhuyo.wetsync;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;

@@ -1,4 +1,4 @@
-package io.github.cxhuyo.wetsync;
+package com.cxhuyo.wetsync;
 
 
 import io.github.libxposed.api.XposedModule;
