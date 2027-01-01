@@ -1,4 +1,4 @@
-package com.cxhuyo.wetsync;
+package io.github.cxhuyo.wetsync;
 
 
 import io.github.libxposed.api.XposedModule;
@@ -208,12 +208,12 @@ public class MainHook extends XposedModule {
 
     /**
      * 宿主进程内的广播入口：
-     *   PROBE —— 模块主页（com.cxhuyo.wetsync）询问激活状态/运行时 API/框架/引擎，
+     *   PROBE —— 模块主页（io.github.cxhuyo.wetsync）询问激活状态/运行时 API/框架/引擎，
      *            回包带 extras，是「模块页显示真实激活状态」的唯一数据源；
      *   BIND / STATUS / SETID —— adb 调试与自动化用的三条：
-     *   adb shell am broadcast -a com.cxhuyo.wetsync.STATUS -p com.oplus.keyboard
-     *   adb shell am broadcast -a com.cxhuyo.wetsync.BIND   -p com.oplus.keyboard --es code <6位码>
-     *   adb shell am broadcast -a com.cxhuyo.wetsync.SETID  -p com.oplus.keyboard --es uin .. --es name ..
+     *   adb shell am broadcast -a io.github.cxhuyo.wetsync.STATUS -p com.oplus.keyboard
+     *   adb shell am broadcast -a io.github.cxhuyo.wetsync.BIND   -p com.oplus.keyboard --es code <6位码>
+     *   adb shell am broadcast -a io.github.cxhuyo.wetsync.SETID  -p com.oplus.keyboard --es uin .. --es name ..
      * 身份统一走 files/wtsync/identity.txt，早期三个文本文件的 CONFIG 入口已删除。
      */
     private void registerConfigReceiver() {
@@ -226,13 +226,13 @@ public class MainHook extends XposedModule {
                 try {
                     java.io.File dir = new java.io.File(ctx.getFilesDir(), "wtsync");
                     dir.mkdirs();
-                    if ("com.cxhuyo.wetsync.BIND".equals(a)) {
+                    if ("io.github.cxhuyo.wetsync.BIND".equals(a)) {
                         if (WtClient.active != null) WtClient.active.bindCode(i.getStringExtra("code"));
                         reply(ctx, "匹配码已提交");
-                    } else if ("com.cxhuyo.wetsync.STATUS".equals(a)) {
+                    } else if ("io.github.cxhuyo.wetsync.STATUS".equals(a)) {
                         long u = WtClient.active != null ? 1 : 0;
                         reply(ctx, "宿主进程存活, 客户端=" + (u == 1 ? "运行中" : "未启动(缺凭证)"));
-                    } else if ("com.cxhuyo.wetsync.SETID".equals(a)) {
+                    } else if ("io.github.cxhuyo.wetsync.SETID".equals(a)) {
                         // 一站式写入身份凭证（uin/name/code/priv），立即重启引擎
                         java.io.File sd = new java.io.File(ctx.getFilesDir(), "wtsync");
                         sd.mkdirs();
@@ -242,7 +242,7 @@ public class MainHook extends XposedModule {
                         MainHookLogger.log("event=setid_written len=" + id.length());
                         WtClient.restart();
                         reply(ctx, "身份已写入, 客户端已重启");
-                    } else if ("com.cxhuyo.wetsync.PROBE".equals(a)) {
+                    } else if ("io.github.cxhuyo.wetsync.PROBE".equals(a)) {
                         // 模块主页探活：这条能回，就证明模块确实注入进了输入法进程
                         probeBack(ctx);
                     }
@@ -250,10 +250,10 @@ public class MainHook extends XposedModule {
             }
         };
         android.content.IntentFilter f = new android.content.IntentFilter();
-        f.addAction("com.cxhuyo.wetsync.BIND");
-        f.addAction("com.cxhuyo.wetsync.STATUS");
-        f.addAction("com.cxhuyo.wetsync.SETID");
-        f.addAction("com.cxhuyo.wetsync.PROBE");
+        f.addAction("io.github.cxhuyo.wetsync.BIND");
+        f.addAction("io.github.cxhuyo.wetsync.STATUS");
+        f.addAction("io.github.cxhuyo.wetsync.SETID");
+        f.addAction("io.github.cxhuyo.wetsync.PROBE");
         if (android.os.Build.VERSION.SDK_INT >= 33)
             ctx.registerReceiver(r, f, 2); // RECEIVER_EXPORTED
         else
@@ -275,8 +275,8 @@ public class MainHook extends XposedModule {
      */
     private void probeBack(android.content.Context ctx) {
         try {
-            android.content.Intent i = new android.content.Intent("com.cxhuyo.wetsync.PROBE_BACK");
-            i.setPackage("com.cxhuyo.wetsync");
+            android.content.Intent i = new android.content.Intent("io.github.cxhuyo.wetsync.PROBE_BACK");
+            i.setPackage("io.github.cxhuyo.wetsync");
             try { i.putExtra("api", String.valueOf(getApiVersion())); } catch (Throwable ignore) {}
             try {
                 String n = getFrameworkName();
@@ -305,8 +305,8 @@ public class MainHook extends XposedModule {
 
     private static void reply(android.content.Context ctx, String msg) {
         try {
-            android.content.Intent i = new android.content.Intent("com.cxhuyo.wetsync.STATUS_BACK");
-            i.setPackage("com.cxhuyo.wetsync");
+            android.content.Intent i = new android.content.Intent("io.github.cxhuyo.wetsync.STATUS_BACK");
+            i.setPackage("io.github.cxhuyo.wetsync");
             i.putExtra("msg", msg);
             ctx.sendBroadcast(i);
         } catch (Throwable ignore) {}

@@ -33,7 +33,7 @@ LSPosed 模块由两部分组成：
     android:exported="true" />
 ```
 
-合并进模块 APK 后，authority 就是 `com.cxhuyo.wetsync.XposedService`。
+合并进模块 APK 后，authority 就是 `io.github.cxhuyo.wetsync.XposedService`。
 
 ### 2.2 管理器把 binder 递进来
 
@@ -137,7 +137,7 @@ Activity
 「宿主进程在跑」有两个来源，任一为真即可：
 
 - `getRunningTargets()` 里出现 `com.oplus.keyboard`（或它的子进程）；
-- 广播探活：向宿主发 `com.cxhuyo.wetsync.PROBE`，注入侧的 `MainHook` 回
+- 广播探活：向宿主发 `io.github.cxhuyo.wetsync.PROBE`，注入侧的 `MainHook` 回
   `PROBE_BACK`（附带 `api` / `fw` / `engine`），5 秒内收到即视为活着。
 
 ### 4.3 作用域申请时序
@@ -209,13 +209,13 @@ adb logcat -s WetSync | grep -E "app_fw_|app_scope_"
 
 # 2) 管理器是否写了作用域（框架日志）
 adb shell su -c 'grep wetsync /data/adb/lspd/log/verbose_*.log | tail'
-#   [com.oplus.keyboard] scope [com.oplus.keyboard] for com.cxhuyo.wetsync in user 0
+#   [com.oplus.keyboard] scope [com.oplus.keyboard] for io.github.cxhuyo.wetsync in user 0
 
 # 3) 注入是否真的发生（框架日志）
 adb shell su -c 'grep -E "wetsync.*(module_loaded|package_ready)" /data/adb/lspd/log/verbose_*.log | tail'
 
 # 4) 广播探活（不依赖管理器）
-adb shell am broadcast -a com.cxhuyo.wetsync.PROBE -p com.oplus.keyboard
+adb shell am broadcast -a io.github.cxhuyo.wetsync.PROBE -p com.oplus.keyboard
 ```
 
 ## 7. 已知边界

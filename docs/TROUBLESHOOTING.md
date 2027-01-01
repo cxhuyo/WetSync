@@ -22,7 +22,7 @@ grep -E "event=(package_ready|loop_start|identity_ok|clip_|clipdb_|clipimg_)" m.
 | LSPosed 是否启用 | 管理器里模块状态为「已启用」 |
 | 作用域是否正确 | **只勾 `com.oplus.keyboard`**，勾了微信反而不会生效 |
 | 宿主是否重启 | `am force-stop com.oplus.keyboard` 后重新弹键盘 |
-| 版本是否匹配 | `dumpsys package com.cxhuyo.wetsync \| grep versionName` |
+| 版本是否匹配 | `dumpsys package io.github.cxhuyo.wetsync \| grep versionName` |
 
 日志里没有 `event=module_loaded` ⇒ 注入没发生；有 `module_loaded` 但没有 `package_ready`
 ⇒ 作用域不对或包名不匹配。

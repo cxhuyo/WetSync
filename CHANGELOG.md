@@ -3,6 +3,15 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 `主.次.修订`。
 完整的逐条开发记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md)。
 
+## [3.20.7] - 2027-01-01
+
+### 变更
+
+- **包名变更为 `io.github.cxhuyo.wetsync`**：为符合 LSPosed 官方模块仓库（Xposed-Modules-Repo）的包名前缀验证规则（`com.*` 前缀要求持有对应域名并配置 TXT 记录），applicationId 从 `com.cxhuyo.wetsync` 迁移到 GitHub 账号命名空间 `io.github.cxhuyo.wetsync`。
+- **兼容性提示**：包名变更后无法覆盖安装旧版本，需先卸载旧包再安装本版，并在 LSPosed 中重新勾选模块作用域（`com.oplus.keyboard`）。模块内部设置会随包名重置，需重新配置。
+- 模块与注入宿主间的广播 IPC 协议 action 前缀同步迁移（`io.github.cxhuyo.wetsync.PROBE / BIND / STATUS / SETID` 等），两端定义于同一提交，行为不变。
+- Java namespace 与代码包路径保持 `com.cxhuyo.wetsync` 不变，仅 applicationId 迁移，零代码结构改动。
+
 ## [3.20.6] - 2027-01-01
 
 ### 修复
@@ -23,7 +32,7 @@
 
 - **小布 1.10.24 个人词库 Protobuf v2 双向适配**：新增 `XiaobuUdIdMap`（2854 组 字+音节 ↔ native ID 映射）与 `XiaobuUdProto`（PB ↔ 同构 JSON 双向编解码）。`XiaobuPhraseStore` 导出时把 `release/1.1` Protobuf 翻回与 1.9.x 同构的 JSON、同时保留原始 PB 到 `xb_dict_full.pb`；导入时把 JSON 编回 PB 再调 `userDictSyncImport(byte[])`。上层词库增量合并、审计、塌库看门狗、词库管理页全部恢复，行为与 1.9.x 一致；本版移除 3.20.4 格式守卫的安全跳过（`xbd_bad_format_skip` 仅兜底未知新格式）。
 - **剪贴板注入路径兼容**：`XiaobuInject.locate` 探测新旧 ClipboardManager 类名（`function.e` / `function.l`）与写入方法；1.10.24 已移除主动 DAO 写入方法，改由宿主 `onPrimaryClipChanged` 监听系统剪贴板自动入库，模块记 `event=xiaobu_locate mode=sys_clip_only` 并干净回退，消除启动异常。
-- **移除调试探针**：删除 `com.cxhuyo.wetsync.TESTIMP` 广播入口，保留原有 `PROBE` / `BIND` / `STATUS` / `SETID`。
+- **移除调试探针**：删除 `io.github.cxhuyo.wetsync.TESTIMP` 广播入口，保留原有 `PROBE` / `BIND` / `STATUS` / `SETID`。
 
 ### 验证
 
@@ -81,7 +90,7 @@
 
 ### 变更
 
-- **项目定名 WetSync**（曾用名 WtSync / ImeSync），模块包名同步改为 `com.cxhuyo.wetsync`。
+- **项目定名 WetSync**（曾用名 WtSync / ImeSync），模块包名同步改为 `io.github.cxhuyo.wetsync`。
   宿主私有目录仍沿用 `files/wtsync/`，已入组的设备不需要重新配对。
 - **模块主页回到模块自身**：新增 `StatusActivity`（桌面图标 `WetSync`），按 COUI 风格自绘，
   运行在模块进程里，不再往小布输入法里注入状态页。展示状态胶囊、作用域、模块/API/框架版本、

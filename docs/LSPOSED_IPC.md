@@ -22,7 +22,7 @@ A 拿不到时用 B 兜底；两者都不通就显示 `未检测到`。全程不
 ```
 ┌──────────────────────────┐        ┌──────────────────────────────┐
 │ 模块 App 进程             │        │ 宿主进程 com.oplus.keyboard   │
-│ com.cxhuyo.wetsync       │        │                              │
+│ io.github.cxhuyo.wetsync       │        │                              │
 │ · StatusActivity         │        │ · MainHook（模块注入的代码）   │
 │ · FrameworkStatus        │        │ · 微信输入法同步引擎          │
 │ · 无 Xposed 环境          │        │ · 知道「模块被加载了」         │
@@ -42,7 +42,7 @@ A 拿不到时用 B 兜底；两者都不通就显示 `未检测到`。全程不
 
 三个进程互相隔离，**uid 不同**，因此：
 
-- 注入侧写文件、模块 App 去读 —— 读不到（`/data/data/com.oplus.keyboard` 与 `/data/data/com.cxhuyo.wetsync` 是两个沙箱）；
+- 注入侧写文件、模块 App 去读 —— 读不到（`/data/data/com.oplus.keyboard` 与 `/data/data/io.github.cxhuyo.wetsync` 是两个沙箱）；
 - `SharedPreferences` / `ContentProvider` 自建共享 —— 同样被沙箱挡住，且需要额外导出组件；
 - 模块 App 进程里 `XposedBridge` 之类根本不存在，无法自证注入。
 
@@ -67,7 +67,7 @@ A 拿不到时用 B 兜底；两者都不通就显示 `未检测到`。全程不
 
 | 项 | 值 | 来源 |
 |---|---|---|
-| Provider authority | `com.cxhuyo.wetsync.XposedService` | `${applicationId}` + `AUTHORITY_SUFFIX` |
+| Provider authority | `io.github.cxhuyo.wetsync.XposedService` | `${applicationId}` + `AUTHORITY_SUFFIX` |
 | 调用方法名 | `SendBinder` | `IXposedService.SEND_BINDER` |
 | Bundle key | `binder` | `XposedProvider.call()` |
 | Binder 接口描述符 | `io.github.libxposed.service.IXposedService` | `IXposedService.DESCRIPTOR` |
@@ -204,8 +204,8 @@ for (HookedTarget ht : targets) {
 
 | 方向 | Action | `setPackage` | Extras |
 |---|---|---|---|
-| App → 宿主 | `com.cxhuyo.wetsync.PROBE` | `com.oplus.keyboard` | `from` = 模块包名（仅调试用） |
-| 宿主 → App | `com.cxhuyo.wetsync.PROBE_BACK` | `com.cxhuyo.wetsync` | `api`、`fw`、`engine`、`host`、`module` |
+| App → 宿主 | `io.github.cxhuyo.wetsync.PROBE` | `com.oplus.keyboard` | `from` = 模块包名（仅调试用） |
+| 宿主 → App | `io.github.cxhuyo.wetsync.PROBE_BACK` | `io.github.cxhuyo.wetsync` | `api`、`fw`、`engine`、`host`、`module` |
 
 `PROBE_BACK` 的 extras 都是字符串，缺项留空，页面自己降级：
 
@@ -223,7 +223,7 @@ for (HookedTarget ht : targets) {
 
 ```java
 IntentFilter f = new IntentFilter();
-f.addAction("com.cxhuyo.wetsync.PROBE");
+f.addAction("io.github.cxhuyo.wetsync.PROBE");
 // Android 13+ 必须显式声明导出标志，否则收不到跨应用广播
 if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(r, f, Context.RECEIVER_EXPORTED);
 else ctx.registerReceiver(r, f);
@@ -236,7 +236,7 @@ else ctx.registerReceiver(r, f);
 ```java
 // 发送
 probeStartedAt = System.currentTimeMillis();
-Intent i = new Intent("com.cxhuyo.wetsync.PROBE");
+Intent i = new Intent("io.github.cxhuyo.wetsync.PROBE");
 i.setPackage("com.oplus.keyboard");
 sendBroadcast(i);
 
@@ -425,10 +425,10 @@ adb shell su -c 'grep wetsync /data/adb/lspd/log/verbose_*.log | tail'
 adb shell su -c 'grep -E "wetsync.*(module_loaded|package_ready)" /data/adb/lspd/log/verbose_*.log | tail'
 
 # 5) 手动探活（不依赖管理器）
-adb shell am broadcast -a com.cxhuyo.wetsync.PROBE -p com.oplus.keyboard
+adb shell am broadcast -a io.github.cxhuyo.wetsync.PROBE -p com.oplus.keyboard
 
 # 6) Provider 是否真的合并进 APK
-adb shell dumpsys package com.cxhuyo.wetsync | grep -A3 XposedService
+adb shell dumpsys package io.github.cxhuyo.wetsync | grep -A3 XposedService
 ```
 
 日志事件对照：

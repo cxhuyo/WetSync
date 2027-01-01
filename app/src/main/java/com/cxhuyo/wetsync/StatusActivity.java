@@ -1,4 +1,4 @@
-package com.cxhuyo.wetsync;
+package io.github.cxhuyo.wetsync;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -39,8 +39,8 @@ import java.util.List;
 public class StatusActivity extends Activity implements FrameworkStatus.Listener {
 
     static final String HOST_PKG = "com.oplus.keyboard";
-    private static final String ACTION_PROBE = "com.cxhuyo.wetsync.PROBE";
-    private static final String ACTION_PROBE_BACK = "com.cxhuyo.wetsync.PROBE_BACK";
+    private static final String ACTION_PROBE = "io.github.cxhuyo.wetsync.PROBE";
+    private static final String ACTION_PROBE_BACK = "io.github.cxhuyo.wetsync.PROBE_BACK";
 
     /** 模块编译时使用的 libxposed API 与最低要求 */
     private static final int API_TARGET = 102;

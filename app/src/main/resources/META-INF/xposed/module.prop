@@ -1,7 +1,7 @@
 name=WetSync
-version=3.20.6
-versionCode=59
+version=3.20.7
+versionCode=60
 author=cxhuyo
-description=把小布输入法接入微信输入法的跨设备同步：剪贴板、常用语、个人词库
+description=把小布输入法接入微信输入法的跨设备同步：剪贴板、常用语、个人词库。注意：v3.20.7 起包名变更为 io.github.cxhuyo.wetsync，旧版需卸载重装
 minApiVersion=101
 targetApiVersion=102
