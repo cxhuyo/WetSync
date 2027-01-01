@@ -23,8 +23,8 @@ android {
         applicationId 'com.cxhuyo.wetsync'
         minSdk 28
         targetSdk 35
-        versionCode 54
-        versionName '3.20.1'
+        versionCode 59
+        versionName '3.20.6'
     }
 
     signingConfigs {

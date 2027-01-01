@@ -59,6 +59,13 @@ final class XiaobuPhraseStore {
     }
 
     private static Method mUdExport, mUdImport, mRestartVocab;
+    /** 1.10.24 起 Kernel 的个人词库接口改为 byte[]：export():[B / import([B)Z */
+    private static Method mUdExportBytes, mUdImportBytes;
+
+    /** 当前宿主个人词库是否走 1.10.24 的 Protobuf v2 接口 */
+    static boolean isProtoV2() {
+        return mUdExportBytes != null || mUdImportBytes != null;
+    }
 
     /**
      * 词库变更后让引擎重新加载 —— Kernel.restartForVocabulary()。
@@ -82,36 +89,156 @@ final class XiaobuPhraseStore {
      * 小布「个人词库」导出 —— Kernel.userDictSyncExport 直接转 native
      * (Engine.INSTANCE.userDictSyncExport)。与常用语那套 phraseSyncExport 同构，
      * 好处是不用碰引擎的私有存储。
+     *
+     * 1.9.x：userDictSyncExport(String filePath) -> boolean（native 直接写文件）
+     * 1.10.24：userDictSyncExport() -> byte[]（明文 JSON，由调用方自行落盘/加密）
+     * 对外仍保持「导出到 path」的语义，调用方无需感知宿主版本。
      */
     static boolean exportUserDict(String path) {
         if (!init()) return false;
         try {
-            if (mUdExport == null) {
-                mUdExport = kernel.getClass().getMethod("userDictSyncExport", String.class);
+            if (mUdExport == null && mUdExportBytes == null) {
+                try {
+                    mUdExport = kernel.getClass().getMethod("userDictSyncExport", String.class);
+                } catch (NoSuchMethodException e) {
+                    mUdExportBytes = kernel.getClass().getMethod("userDictSyncExport");
+                }
             }
-            Object r = mUdExport.invoke(kernel, path);
-            MainHookLogger.log("event=ud_export_call r=" + r);
-            return Boolean.TRUE.equals(r);
+            if (mUdExport != null) {
+                Object r = mUdExport.invoke(kernel, path);
+                MainHookLogger.log("event=ud_export_call r=" + r);
+                return Boolean.TRUE.equals(r);
+            }
+            Object r = mUdExportBytes.invoke(kernel);
+            if (!(r instanceof byte[])) {
+                MainHookLogger.log("event=ud_export_fail bytes=null");
+                return false;
+            }
+            byte[] bytes = (byte[]) r;
+            if (bytes.length == 0) {
+                MainHookLogger.log("event=ud_export_fail bytes=0");
+                return false;
+            }
+            if (bytes[0] == '{') {
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(path, false);
+                try { fo.write(bytes); } finally { fo.close(); }
+                MainHookLogger.log("event=ud_export_call bytes=" + bytes.length + " fmt=json");
+                return true;
+            }
+            // 1.10.24 导出 Protobuf v2：先落原始 PB（供精确计数/事后核对），
+            // 再翻回与 1.9.x 同构的明文 JSON 写到 path，上层模块无需感知格式变化。
+            try {
+                java.io.FileOutputStream raw = new java.io.FileOutputStream(path + ".pb", false);
+                try { raw.write(bytes); } finally { raw.close(); }
+                java.io.File parent = new java.io.File(path).getParentFile();
+                if (parent != null) {
+                    java.io.FileOutputStream fixed = new java.io.FileOutputStream(
+                            new java.io.File(parent, "xb_dict_full.pb"), false);
+                    try { fixed.write(bytes); } finally { fixed.close(); }
+                }
+            } catch (Throwable ignore) {}
+            XiaobuUdProto.Info info = new XiaobuUdProto.Info();
+            String json = XiaobuUdProto.toJson(bytes, info);
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(path, false);
+            try { fo.write(json.getBytes("UTF-8")); } finally { fo.close(); }
+            MainHookLogger.log("event=ud_export_call bytes=" + bytes.length
+                    + " fmt=proto_v2 entries=" + info.entries
+                    + " decoded=" + info.decoded + " skipped=" + info.skipped);
+            return true;
         } catch (Throwable t) {
             MainHookLogger.log("event=ud_export_fail " + t);
             return false;
         }
     }
 
-    /** 小布「个人词库」导入 —— Kernel.userDictSyncImport → native */
+    /** 小布「个人词库」导入 —— Kernel.userDictSyncImport → native
+     *  1.9.x 收 String 路径；1.10.24 收明文 JSON 的 byte[]。 */
     static boolean importUserDict(String path) {
         if (!init()) return false;
         try {
-            if (mUdImport == null) {
-                mUdImport = kernel.getClass().getMethod("userDictSyncImport", String.class);
+            if (mUdImport == null && mUdImportBytes == null) {
+                try {
+                    mUdImport = kernel.getClass().getMethod("userDictSyncImport", String.class);
+                } catch (NoSuchMethodException e) {
+                    mUdImportBytes = kernel.getClass().getMethod("userDictSyncImport", byte[].class);
+                }
             }
-            Object r = mUdImport.invoke(kernel, path);
-            MainHookLogger.log("event=ud_import_call r=" + r);
+            if (mUdImport != null) {
+                Object r = mUdImport.invoke(kernel, path);
+                MainHookLogger.log("event=ud_import_call r=" + r);
+                return Boolean.TRUE.equals(r);
+            }
+            java.io.File f = new java.io.File(path);
+            if (!f.exists() || f.length() > 32 * 1024 * 1024) {
+                MainHookLogger.log("event=ud_import_fail bad_file len=" + (f.exists() ? f.length() : -1));
+                return false;
+            }
+            byte[] bytes = new byte[(int) f.length()];
+            java.io.FileInputStream fi = new java.io.FileInputStream(f);
+            try {
+                int off = 0;
+                while (off < bytes.length) {
+                    int n = fi.read(bytes, off, bytes.length - off);
+                    if (n < 0) break;
+                    off += n;
+                }
+            } finally { fi.close(); }
+            byte[] payload = bytes;
+            if (bytes.length > 0 && bytes[0] == '{') {
+                java.io.File parent = new java.io.File(path).getParentFile();
+                byte[] tmpl = null;
+                if (parent != null) {
+                    java.io.File pb = new java.io.File(parent, "xb_dict_full.pb");
+                    if (pb.exists() && pb.length() < 32 * 1024 * 1024) tmpl = readAll(pb);
+                }
+                payload = XiaobuUdProto.fromJson(new String(bytes, "UTF-8"), tmpl);
+                MainHookLogger.log("event=ud_import_encode json=" + bytes.length
+                        + " pb=" + payload.length + " entries=" + XiaobuUdProto.inspect(payload).entries);
+            }
+            return importUserDictBytes(payload);
+        } catch (Throwable t) {
+            MainHookLogger.log("event=ud_import_fail " + t);
+            return false;
+        }
+    }
+
+    /** 直接把 Protobuf v2 字节交给 Kernel.userDictSyncImport(byte[])，支持增量条目 */
+    static boolean importUserDictBytes(byte[] payload) {
+        if (!init()) return false;
+        try {
+            if (mUdImportBytes == null) {
+                mUdImportBytes = kernel.getClass().getMethod("userDictSyncImport", byte[].class);
+            }
+            Object r = mUdImportBytes.invoke(kernel, payload);
+            MainHookLogger.log("event=ud_import_call bytes=" + payload.length + " r=" + r);
             return Boolean.TRUE.equals(r);
         } catch (Throwable t) {
             MainHookLogger.log("event=ud_import_fail " + t);
             return false;
         }
+    }
+
+    /** 读取最近一次原始导出的 PB，作为增量导入的顶层头模板 */
+    static byte[] readDictTemplate(java.io.File dir) {
+        try {
+            java.io.File pb = new java.io.File(dir, "xb_dict_full.pb");
+            if (pb.exists() && pb.length() < 32 * 1024 * 1024) return readAll(pb);
+        } catch (Throwable ignore) {}
+        return null;
+    }
+
+    private static byte[] readAll(java.io.File f) throws Exception {
+        java.io.FileInputStream fi = new java.io.FileInputStream(f);
+        try {
+            byte[] b = new byte[(int) f.length()];
+            int off = 0;
+            while (off < b.length) {
+                int n = fi.read(b, off, b.length - off);
+                if (n < 0) break;
+                off += n;
+            }
+            return b;
+        } finally { fi.close(); }
     }
 
     private static Method mUpdateWord;

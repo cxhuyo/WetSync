@@ -92,6 +92,12 @@ final class XiaobuDictSync {
             MainHookLogger.log("event=xbd_read_fail");
             return -2;
         }
+        // 防御：XiaobuPhraseStore 已把 1.10.24 的 Protobuf v2 翻回同构 JSON；
+        // 若仍拿到非 JSON 说明宿主又换了格式，安全跳过，绝不把二进制当 JSON 解析。
+        if (json.charAt(0) != '{') {
+            MainHookLogger.log("event=xbd_bad_format_skip len=" + json.length());
+            return -2;
+        }
 
         // 现有词（元词 + 完整形式）+ 顺带收集「字 -> 宿主常用读音」，供多音字挑默认读音
         Set<String> haveBase = new LinkedHashSet<>();
@@ -136,7 +142,7 @@ final class XiaobuDictSync {
         StringBuilder addEn = new StringBuilder();
         StringBuilder sampleCn = new StringBuilder();
         StringBuilder sampleEn = new StringBuilder();
-        int addedCn = 0, addedEn = 0, skipped = 0;
+        int addedCn = 0, addedEn = 0, skipped = 0, unencodable = 0;
         int pyFixed = 0;
         java.util.ArrayList<String> addedWords = new java.util.ArrayList<>();
         for (WxDictReader.Entry e : wx) {
@@ -155,6 +161,14 @@ final class XiaobuDictSync {
             if (haveFull.contains(fullWord)) { skipped++; continue; }
             long ts = e.ts > 0 ? e.ts : System.currentTimeMillis() / 1000;
             boolean cjk = hasCjk(e.word);
+            // 1.10.24 的 Protobuf v2 用 uint16 native ID 表示字/音，emoji 及映射表未收录的
+            // 字/读音无法编码；合并前过滤，避免为不可落地词条反复触发 30k 条全量导入与 verify lost。
+            String candidate = cjk ? fullWord : e.word + "(" + e.word + ")";
+            if (XiaobuPhraseStore.isProtoV2() && !XiaobuUdProto.canEncode(candidate)) {
+                unencodable++;
+                skipped++;
+                continue;
+            }
             StringBuilder add = cjk ? addCn : addEn;
             if (add.length() > 0) add.append(',');
             if (cjk) {
@@ -182,28 +196,47 @@ final class XiaobuDictSync {
         }
         MainHookLogger.log("event=xbd_merge have=" + haveBase.size() + " wx=" + wx.size()
                 + " addedCn=" + addedCn + " addedEn=" + addedEn + " skipped=" + skipped
-                + " pyFixed=" + pyFixed
+                + " unencodable=" + unencodable + " pyFixed=" + pyFixed
                 + " sampleCn=" + sampleCn + " sampleEn=" + sampleEn);
         int added = addedCn + addedEn;
         if (added == 0) return 0;
 
-        String merged = json;
-        if (addCn.length() > 0) merged = insertIntoArray(merged, "cn_words", addCn.toString());
-        if (addEn.length() > 0) merged = insertIntoArray(merged, "en_words", addEn.toString());
-        if (merged == null) return -2;
+        if (XiaobuPhraseStore.isProtoV2()) {
+            // 1.10.24 的 userDictSyncImport(byte[]) 是合并语义，只传本轮新增词条即可。
+            // 全量回灌 30k 条 needs ~85s，期间 ColorOS 会把输入法进程 cgroup 冻结，
+            // 同步因此长期停在「进行中」；增量 PB 把导入窗口压到毫秒级。
+            String mini = "{\"language_dict\":{\"cn_words\":[" + addCn
+                    + "],\"en_words\":[" + addEn + "]}}";
+            byte[] payload = XiaobuUdProto.fromJson(mini, XiaobuPhraseStore.readDictTemplate(dir));
+            MainHookLogger.log("event=ud_import_encode json=" + mini.length()
+                    + " pb=" + payload.length + " entries=" + XiaobuUdProto.inspect(payload).entries);
+            if (!XiaobuPhraseStore.importUserDictBytes(payload)) {
+                MainHookLogger.log("event=xbd_import_fail");
+                return -2;
+            }
+        } else {
+            String merged = json;
+            if (addCn.length() > 0) merged = insertIntoArray(merged, "cn_words", addCn.toString());
+            if (addEn.length() > 0) merged = insertIntoArray(merged, "en_words", addEn.toString());
+            if (merged == null) {
+                MainHookLogger.log("event=xbd_merge_json_fail len=" + json.length()
+                        + " head=" + json.substring(0, Math.min(160, json.length())));
+                return -2;
+            }
 
-        File out = new File(dir, "xb_dict_merge.json");
-        try {
-            FileOutputStream fo = new FileOutputStream(out, false);
-            fo.write(merged.getBytes("UTF-8"));
-            fo.close();
-        } catch (Throwable t) {
-            MainHookLogger.log("event=xbd_write_fail " + t);
-            return -2;
-        }
-        if (!XiaobuPhraseStore.importUserDict(out.getAbsolutePath())) {
-            MainHookLogger.log("event=xbd_import_fail");
-            return -2;
+            File out = new File(dir, "xb_dict_merge.json");
+            try {
+                FileOutputStream fo = new FileOutputStream(out, false);
+                fo.write(merged.getBytes("UTF-8"));
+                fo.close();
+            } catch (Throwable t) {
+                MainHookLogger.log("event=xbd_write_fail " + t);
+                return -2;
+            }
+            if (!XiaobuPhraseStore.importUserDict(out.getAbsolutePath())) {
+                MainHookLogger.log("event=xbd_import_fail");
+                return -2;
+            }
         }
         // 给 native 引擎留出落盘时间，再重启词库引擎。
         // 旧实现 import 之后约 30ms 就 restartVocabulary()，若引擎此刻正在写 ud.bin，

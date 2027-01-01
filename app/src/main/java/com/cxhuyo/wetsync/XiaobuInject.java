@@ -5,50 +5,75 @@ import java.lang.reflect.Method;
 /** 小布输入法侧注入：剪贴板记录 + 系统剪贴板（带防回环标记） */
 public final class XiaobuInject {
     public static final String MARK = "cx.synced";
-    private static Object clipManagerInstance; // com.oplus.keyboard.input.function.e (原 ClipboardManager)
+    private static Object clipManagerInstance; // 宿主 ClipboardManager（1.9.x: e；1.10.24: l）
     private static Method insertMethod;
+    private static Class<?> entityClass;
     /** 上一次做过 URI 读授权的 content://，重试同一张图时不再全量授权 */
     private static volatile String lastGrantedUri = null;
 
-    /** onPackageReady 时调用：定位 R8 改名后的 ClipboardManager(object e) 与写入方法 */
+    /**
+     * onPackageReady 时调用：定位 R8 改名后的 ClipboardManager 与写入方法。
+     * 1.9.x 为 com.oplus.keyboard.input.function.e（Kotlin object，insertOrUpdateClipboardData）；
+     * 1.10.24 主类改名为 com.oplus.keyboard.input.function.l，且删去了该同步写入方法，
+     * 由宿主 onPrimaryClipChanged 监听系统剪贴板自动入库 —— 此时本模块只需写系统剪贴板，
+     * 不再做 DAO 注入，避免对宿主内部结构做错误猜测。
+     */
     public static void locate(ClassLoader cl) {
-        try {
-            Class<?> mgr = cl.loadClass("com.oplus.keyboard.input.function.e");
-            for (java.lang.reflect.Field f : mgr.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())
-                        && f.getType().getName().equals(mgr.getName())) {
-                    f.setAccessible(true);
-                    clipManagerInstance = f.get(null);
+        String[] candidates = {
+                "com.oplus.keyboard.input.function.e",
+                "com.oplus.keyboard.input.function.l"
+        };
+        for (String name : candidates) {
+            try {
+                Class<?> mgr = cl.loadClass(name);
+                Object inst = null;
+                for (java.lang.reflect.Field f : mgr.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                            && f.getType().getName().equals(mgr.getName())) {
+                        f.setAccessible(true);
+                        inst = f.get(null);
+                        if (inst != null) break;
+                    }
                 }
-            }
-            if (clipManagerInstance == null) {
-                Method inst = mgr.getDeclaredMethod("a"); // Kotlin object INSTANCE getter 常见名
-                inst.setAccessible(true);
-                clipManagerInstance = inst.invoke(null);
-            }
-            for (Method m : mgr.getDeclaredMethods()) {
-                if (m.getName().equals("insertOrUpdateClipboardData")) {
-                    insertMethod = m;
-                    break;
+                Method insert = null;
+                for (Method m : mgr.getDeclaredMethods()) {
+                    if ("insertOrUpdateClipboardData".equals(m.getName())
+                            && m.getParameterTypes().length == 1) {
+                        insert = m;
+                        break;
+                    }
                 }
-            }
-            MainHookLogger.log("event=xiaobu_locate mgr=" + (clipManagerInstance != null)
-                    + " insert=" + (insertMethod != null));
-        } catch (Throwable t) {
-            MainHookLogger.log("event=xiaobu_locate_fail " + t);
+                if (insert == null) continue;
+                if (inst == null) {
+                    for (String getter : new String[]{"INSTANCE", "a"}) {
+                        try {
+                            Method gm = mgr.getDeclaredMethod(getter);
+                            gm.setAccessible(true);
+                            inst = gm.invoke(null);
+                            if (inst != null) break;
+                        } catch (Throwable ignore) {}
+                    }
+                }
+                clipManagerInstance = inst;
+                insertMethod = insert;
+                entityClass = insert.getParameterTypes()[0];
+                break;
+            } catch (Throwable ignore) {}
         }
+        MainHookLogger.log("event=xiaobu_locate mode="
+                + (insertMethod != null ? "dao" : "sys_clip_only")
+                + " mgr=" + (clipManagerInstance != null)
+                + " insert=" + (insertMethod != null));
     }
 
-    /** 注入一条剪贴板记录：优先走宿主自己的 DAO（复用 Room 实例），失败回退系统剪贴板 */
+    /** 注入一条剪贴板记录：旧版走宿主 DAO，新版写系统剪贴板由宿主监听自动入库 */
     public static void injectClipboard(String text) {
         if (text == null || text.isEmpty()) return;
         boolean ok = false;
         try {
-            if (clipManagerInstance != null && insertMethod != null) {
-                Class<?> entityCls = Class.forName("com.oplus.keyboard.db.clipboard.a",
-                        true, clipManagerInstance.getClass().getClassLoader());
-                Object entity = entityCls.getDeclaredConstructor().newInstance();
-                for (java.lang.reflect.Field f : entityCls.getDeclaredFields()) {
+            if (clipManagerInstance != null && insertMethod != null && entityClass != null) {
+                Object entity = entityClass.getDeclaredConstructor().newInstance();
+                for (java.lang.reflect.Field f : entityClass.getDeclaredFields()) {
                     f.setAccessible(true);
                     if (f.getType() == String.class && f.get(entity) == null) { f.set(entity, text); break; }
                 }

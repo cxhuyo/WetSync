@@ -1,5 +1,8 @@
 # 模块状态检测与作用域申请
 
+> 本文讲「怎么看状态、怎么申请」，通信报文与时序细节见
+> [`LSPOSED_IPC.md`](LSPOSED_IPC.md)（binder 握手、AIDL 编号、广播格式）。
+>
 > 适用版本：WetSync 3.20.0+（libxposed API 102）
 > 相关源码：`app/src/main/java/com/cxhuyo/wetsync/FrameworkStatus.java`、`WetSyncApp.java`、`StatusActivity.java`
 

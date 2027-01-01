@@ -46,10 +46,10 @@ public class StatusActivity extends Activity implements FrameworkStatus.Listener
     private static final int API_TARGET = 102;
     private static final int API_MIN = 101;
 
-    /** 实测通过的宿主版本区间（1.9.x，versionCode 1519000–1519999） */
+    /** 实测通过的宿主版本区间（1.9.x / 1.10.x，versionCode 1519000–1520999） */
     private static final int HOST_COMPAT_MIN = 1519000;
-    private static final int HOST_COMPAT_MAX = 1519999;
-    private static final String HOST_COMPAT_LABEL = "1.9.x";
+    private static final int HOST_COMPAT_MAX = 1520999;
+    private static final String HOST_COMPAT_LABEL = "1.9.x / 1.10.x";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
 

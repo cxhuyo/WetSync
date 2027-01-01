@@ -21,7 +21,7 @@ import java.util.Random;
 public final class WxClient {
 
     static final String HOST = "wetype.weixin.qq.com";
-    static final String VER = "3.5.4.57423";
+    static final String VER = "4.0.2.60201";
     static final String SALT = "aI0wC6qT1nB3nN5r";
     static final byte[] BOOT = "G7E1C8B0D7D7E4L3J2U9D6W0B2M8Q6O5".getBytes();
 

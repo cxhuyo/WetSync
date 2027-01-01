@@ -1663,6 +1663,9 @@ public final class WtClient {
             boolean justSent = lastTxHash != null && lastTxHash.equals(h)
                     && lastTxAt > 0 && (nowMs - lastTxAt) < SELF_ECHO_MS;
             boolean tooOld = startup && curTs > 0 && (nowMs - curTs) >= STARTUP_MAX_AGE_MS;
+            // 抑制窗内被跳过的「用户新复制」必须退回水位，否则 next poll 会认为已经处理过，
+            // 这一次复制就永久丢失（典型场景：PC 同步来 Y 的同时手机刚复制 X，3s 抑制窗把 X 吞掉）。
+            boolean deferBaseline = false;
             if (rxEchoHash != null && rxEchoHash.equals(h)) {
                 // 这条是对端同步进来的，不是用户新复制：吞掉一次，绝不发回去
                 rxEchoHash = null;
@@ -1671,9 +1674,12 @@ public final class WtClient {
                 MainHookLogger.log("event=clip_tx_skip reason=startup_stale age="
                         + (nowMs - curTs));
             } else if (nowMs - lastRxAt < RX_SUPPRESS_MS) {
-                // 刚写完对端内容：3 秒抑制窗，杜绝「A→B 后 B 立刻回传 A」
-                lastHash = h;
-                MainHookLogger.log("event=clip_tx_skip reason=just_applied");
+                // 刚写完对端内容：3 秒抑制窗，杜绝「A→B 后 B 立刻回传 A」。
+                // 只有「当前剪贴板就是刚收到的那条」才认下基线；
+                // 若是用户自己的新复制撞进抑制窗，退回水位等 3s 后补发。
+                deferBaseline = lastRxText == null || !h.equals(hashText(lastRxText));
+                if (!deferBaseline) lastHash = h;
+                MainHookLogger.log("event=clip_tx_skip reason=just_applied defer=" + deferBaseline);
             } else if (justSent) {
                 // 2 秒内同内容只发一次（消除「内容变+时间戳变」双命中）
                 MainHookLogger.log("event=clip_tx_dup why=just_sent");
@@ -1696,6 +1702,11 @@ public final class WtClient {
                     lastHash = h;
                     lastTxAt = now();
                     lastHashAt = lastTxAt;
+                    // 本地新复制已成功上报，之前因键盘收起而挂起的远端文本不能再补写，
+                    // 否则等键盘亮起时会把用户刚同步出去的内容顶掉。
+                    if (pendingText != null && !h.equals(hashText(pendingText))) {
+                        clearPendingText("local_tx_newer");
+                    }
                     saveClipState();
                     MainHookLogger.log("event=clip_tx ver=" + v + " len=" + cur.length());
                     statusText = "已发送剪贴板 " + cur.length() + " 字";
@@ -1703,6 +1714,12 @@ public final class WtClient {
                     rollbackTx(prevSeenTs, prevText);
                     MainHookLogger.log("event=clip_tx_fail v=" + v + " len=" + cur.length());
                 }
+            }
+            if (deferBaseline) {
+                lastSeenClipTs = prevSeenTs;
+                lastLocalText = prevText;
+                startupPending = startup;
+                MainHookLogger.log("event=clip_tx_defer len=" + cur.length() + " ts=" + curTs);
             }
             }
         }

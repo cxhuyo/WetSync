@@ -2,7 +2,7 @@
 
 ![Android](https://img.shields.io/badge/Android-9.0%2B-3DDC84?logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-1E88E5)
-![Version](https://img.shields.io/badge/version-3.20.1-2E7D32)
+![Version](https://img.shields.io/badge/version-3.20.6-2E7D32)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 <p align="center">
@@ -99,7 +99,7 @@ PC 微信输入法  ⇄  wetype.weixin.qq.com  ⇄  小布输入法进程 (com.o
 ## 安装
 
 1. 设备已 Root 并装好 **LSPosed 2.1.x**（Zygisk 或 KernelSU 均可）。
-2. 安装 APK：从 [Releases](https://github.com/cxhuyo/WetSync/releases) 下载 `WetSync-v3.20.1.apk`；
+2. 安装 APK：从 [Releases](https://github.com/cxhuyo/WetSync/releases) 下载 `WetSync-v3.20.6.apk`；
    自行构建则用 `app/build/outputs/apk/release/app-release.apk`（两者内容一致）。
 3. 在 LSPosed 管理器里**启用 WetSync**，作用域勾选 **`com.oplus.keyboard`**
    （只有启用过的模块才会拿到管理器服务通道）。
@@ -174,7 +174,8 @@ WetSync/
 │   ├── ARCHITECTURE.md                  # 模块架构与数据流
 │   ├── PROTOCOL.md                      # 微信输入法子命令与字段表
 │   ├── BUILD.md                         # 构建、签名、部署
-│   ├── LSPOSED_STATUS.md                # 模块状态检测与作用域申请（libxposed service）
+│   ├── LSPOSED_STATUS.md                # 模块状态检测与作用域申请（使用向说明）
+│   ├── LSPOSED_IPC.md                   # 状态检测通信协议（binder / 广播报文）
 │   ├── TROUBLESHOOTING.md               # 息屏不同步 / 面板缺行 / 回声 等
 │   ├── clipboard-image-sync.md          # 图片剪贴板专题（逆向分析）
 │   └── DEVLOG.md                        # 逐版本开发日志（含踩坑记录）
